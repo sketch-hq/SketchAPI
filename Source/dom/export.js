@@ -38,12 +38,33 @@ function getJSONString(nativeObject) {
   )
 }
 
+// Characters a single path component cannot contain. `/` is the separator and is
+// applied by splitting, so a slash in a layer name still makes a subfolder.
+// eslint-disable-next-line no-control-regex
+const invalidExportPathCharacters = /[:\\\u0000-\u001f\u007f]/g
+
+// Replaces invalid characters instead of deleting them, so `..` cannot leave the
+// output directory and a colon or backslash cannot produce a path the file system rejects.
+function replaceInvalidExportPathCharacters(component) {
+  const cleaned = component.replace(invalidExportPathCharacters, '_')
+  return cleaned
+    .replace(/^\.+/, (dots) => '_'.repeat(dots.length))
+    .replace(/\.+$/, (dots) => '_'.repeat(dots.length))
+}
+
+function exportJSONName(name) {
+  return String(name)
+    .split('/')
+    .map(replaceInvalidExportPathCharacters)
+    .filter((component) => component.length > 0)
+    .join('/')
+}
+
 function exportToJSONFile(nativeObjects, options) {
   const fm = NSFileManager.defaultManager()
   const directory = NSString.stringWithString(
     options.output
   ).stringByExpandingTildeInPath()
-  const comps = String(directory).split('/')
   fm.createDirectoryAtPath_withIntermediateDirectories_attributes_error(
     directory,
     true,
@@ -52,11 +73,21 @@ function exportToJSONFile(nativeObjects, options) {
   )
 
   nativeObjects.forEach((o) => {
-    const name =
+    const rawName =
       options['use-id-for-name'] === true || !o.name ? o.objectID() : o.name()
-    const pathComps = comps.slice()
-    pathComps.push(`${name}.json`)
-    const url = NSURL.fileURLWithPath(pathComps.join('/'))
+    let url = NSURL.fileURLWithPath(directory)
+    url = url.URLByAppendingNameWithSeparators_defaultName(
+      exportJSONName(rawName),
+      MSExportFormat.localizedInvalidLayerName()
+    )
+    url = url.URLByAppendingPathExtension('json')
+    // A `/` in the name maps to subfolders, as it does for image exports
+    fm.createDirectoryAtURL_withIntermediateDirectories_attributes_error(
+      url.URLByDeletingLastPathComponent(),
+      true,
+      null,
+      null
+    )
     const data = getJSONData(o)
     const writeOptions = options.overwriting
       ? 0
@@ -181,7 +212,7 @@ function exportToBuffer(nativeObject, options) {
  * - use-id-for-name : normally the exported files are given the same names as the layers they represent, but if this options is true, then the layer ids are used instead; defaults to false.
  * - output : this is the path of the folder where all exported files are placed; defaults to "~/Documents/Sketch Exports". If falsey the data is returned immediately (only supported for json).
  * - overwriting : if true, the exporter will overwrite any existing files with new ones; defaults to false.
- * - trimmed: if true, any transparent space around the exported image will be trimmed; defaults to false.
+ * - trimmed: if true, any transparent space around the exported image will be trimmed. When omitted, it depends on the layer type: slices, groups and frames follow their own export setting, pages and symbol instances aren't trimmed, and all other layers are trimmed.
  * - scales: this should be a list of numbers; it will determine the sizes at which the layers are exported; defaults to "1"
  * - formats: this should be a list of one or more of "png", "jpg", "svg", "json", and "pdf"; defaults to "png" (see discussion below)
  *

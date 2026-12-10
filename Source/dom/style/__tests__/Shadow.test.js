@@ -266,3 +266,23 @@ test('should assign swatch directly', (_context, document) => {
   expect(layer.style.shadows[0].swatch.color).toBe(swatch.color)
   expect(layer.style.shadows[0].color).toBe(swatch.color)
 })
+;['shadows', 'innerShadows'].forEach((property) => {
+  test(`should copy repeated ${property}`, () => {
+    const style = new Style({ [property]: ['#11223344', '#55667788'] })
+    const [shadow, other] = style[property]
+    const id = (item) => String(item.sketchObject.objectID())
+
+    style[property] = [shadow, shadow, other]
+
+    const ids = style[property].map(id)
+    expect(new Set(ids).size).toBe(3)
+    expect(ids[0]).toBe(id(shadow))
+    expect(ids[2]).toBe(id(other))
+
+    const shadows = style[property]
+    expect(shadows.fill(shadows[0])).toBe(shadows)
+    const filledIDs = style[property].map(id)
+    expect(new Set(filledIDs).size).toBe(3)
+    expect(shadows.map(id)).toEqual(filledIDs)
+  })
+})

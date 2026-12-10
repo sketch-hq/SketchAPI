@@ -13,13 +13,16 @@ export class Override extends WrappedObject {
     if (this.property === 'image') {
       return ImageData.fromNative(value)
     }
+    if (value == null) {
+      return undefined
+    }
     if (this.colorOverride) {
       if (typeof value === 'string') {
         return value
       }
       return String(Color.from(value)?.toString())
     }
-    if (value !== null && value.isKindOfClass_(NSDictionary.class())) {
+    if (value.isKindOfClass_(NSDictionary.class())) {
       // Map dictionary overrides into a javascript dictionary
       var map = {}
       Object.keys(value).forEach((name) => {

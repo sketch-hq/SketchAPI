@@ -216,6 +216,64 @@ test('should access overrides for each individual instance of a nested symbol', 
   expect(instance.expandedLayers[2].layers[0].text).toBe('Third instance')
 })
 
+// Regression MAC-11254
+test('should access overrides for nested symbols at each level', (_context, document) => {
+  const { master: nestedMaster } = createSymbolMaster(document)
+  const intermediateMaster = SymbolMaster.fromFrame(
+    new Group.Frame({
+      name: 'IntermediateSymbol',
+      parent: document.selectedPage,
+      layers: [nestedMaster.createNewInstance()],
+    })
+  )
+  const outerMaster = SymbolMaster.fromFrame(
+    new Group.Frame({
+      name: 'OuterSymbol',
+      parent: document.selectedPage,
+      layers: [intermediateMaster.createNewInstance()],
+    })
+  )
+
+  const instance = new SymbolInstance({
+    parent: document.selectedPage,
+    master: outerMaster,
+  })
+
+  const intermediate = instance.expandedLayers[0]
+  const nested = intermediate.layers[0]
+  const expectOverrides = (layer, path) => {
+    const overrides = instance.overridesForExpandedLayer(layer)
+    const expected = instance.overrides.filter((o) => o.path === path)
+    expect(overrides.map((o) => o.id)).toEqual(expected.map((o) => o.id))
+    expect(overrides.some((o) => o.property === 'symbolID')).toBe(true)
+  }
+  expectOverrides(intermediate, intermediate.id)
+  expectOverrides(nested, `${intermediate.id}/${nested.id}`)
+})
+
+test('should swap a nested symbol through its expanded layer overrides', (_context, document) => {
+  const { master: nestedMaster } = createSymbolMaster(document)
+  const { master: replacementMaster } = createSymbolMaster(document)
+  const outerMaster = SymbolMaster.fromFrame(
+    new Group.Frame({
+      name: 'OuterSymbol',
+      parent: document.selectedPage,
+      layers: [nestedMaster.createNewInstance()],
+    })
+  )
+
+  const instance = new SymbolInstance({
+    parent: document.selectedPage,
+    master: outerMaster,
+  })
+
+  instance
+    .overridesForExpandedLayer(instance.expandedLayers[0])
+    .find((o) => o.property === 'symbolID').value = replacementMaster.symbolId
+
+  expect(instance.expandedLayers[0].symbolId).toBe(replacementMaster.symbolId)
+})
+
 test('should update overrides in bulk', (_context, document) => {
   const { master } = createSymbolMaster(document)
   const instance = master.createNewInstance()

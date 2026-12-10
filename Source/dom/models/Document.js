@@ -331,6 +331,12 @@ export class Document extends WrappedObject {
   }
 
   static open(path, callback) {
+    const showOpenPanel = arguments.length === 0 || typeof path === 'function'
+
+    if (!showOpenPanel && !path) {
+      throw new Error('No path given')
+    }
+
     if (typeof path === 'function') {
       /* eslint-disable no-param-reassign */
       callback = path
@@ -340,7 +346,7 @@ export class Document extends WrappedObject {
 
     const app = NSDocumentController.sharedDocumentController()
 
-    if (!path) {
+    if (showOpenPanel) {
       const dialog = NSOpenPanel.openPanel()
       dialog.allowedFileTypes = ['sketch']
       dialog.canChooseFiles = true
@@ -440,8 +446,7 @@ export class Document extends WrappedObject {
 
     const fiber = coscript.createFiber()
 
-    const nativeSaveMode =
-      SaveModeType[saveMode] || saveMode || NSSaveAsOperation
+    const nativeSaveMode = SaveModeType[saveMode] ?? saveMode ?? null
     const that = this
     msdocument.saveDocumentToURL_saveMode_context_callback(
       url,
@@ -570,20 +575,47 @@ Document.define('pages', {
       return
     }
 
-    const pagesToRemove = this.pages.reduce((prev, p) => {
+    const documentData = this._getMSDocumentData()
+    const currentPages = this.pages
+    const requestedPages = toArray(pages).map((page) =>
+      wrapObject(page, Types.Page)
+    )
+    const pageIDs = currentPages.map((page) => page.id)
+    const requestedIDs = new Set(requestedPages.map((page) => page.id))
+
+    if (
+      requestedPages.length === pageIDs.length &&
+      requestedIDs.size === pageIDs.length &&
+      pageIDs.every((id) => requestedIDs.has(id)) &&
+      requestedPages.every(
+        (page) => page.sketchObject.documentData() == documentData
+      )
+    ) {
+      const currentPage = documentData.currentPage()
+      requestedPages.forEach((page, index) => {
+        const fromIndex = pageIDs.indexOf(page.id, index)
+        if (fromIndex !== index) {
+          documentData.movePageFromIndex_toIndex(fromIndex, index)
+          pageIDs.splice(fromIndex, 1)
+          pageIDs.splice(index, 0, page.id)
+        }
+      })
+      documentData.setCurrentPage(currentPage)
+      return
+    }
+
+    const pagesToRemove = currentPages.reduce((prev, p) => {
       prev[p.id] = p.sketchObject // eslint-disable-line
       return prev
     }, {})
 
-    toArray(pages)
-      .map((p) => wrapObject(p, Types.Page))
-      .forEach((page) => {
-        page.parent = this // eslint-disable-line
-        delete pagesToRemove[page.id]
-      })
+    requestedPages.forEach((page) => {
+      page.parent = this // eslint-disable-line
+      delete pagesToRemove[page.id]
+    })
 
     // remove the previous pages
-    this._getMSDocumentData().removePages_detachInstances(
+    documentData.removePages_detachInstances(
       Object.keys(pagesToRemove).map((id) => pagesToRemove[id]),
       true
     )

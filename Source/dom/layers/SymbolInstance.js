@@ -69,11 +69,12 @@ export class SymbolInstance extends StyledLayer {
     // To overcome these challenges, we manually keep track of the nested detached
     // symbol ancestry for each nested layer and use that to compute the exact
     // override path for that layer, which is guaranteed to be unique
-    const correspondingOverridePath = (
-      expandedLayer._detachedSymbolAncestry?.objectIDs() || []
-    )
-      .concat(expandedLayer.id)
-      .join('/')
+    const pathIDs = expandedLayer._detachedSymbolAncestry?.objectIDs() || []
+    // A nested symbol's ancestry already ends with the symbol itself
+    if (!expandedLayer.isNestedSymbol || pathIDs.length === 0) {
+      pathIDs.push(expandedLayer.id)
+    }
+    const correspondingOverridePath = pathIDs.join('/')
     return this.overrides.filter((override) => {
       return override.path === correspondingOverridePath
     })

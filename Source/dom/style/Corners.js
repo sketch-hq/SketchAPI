@@ -59,7 +59,7 @@ export class Corners extends WrappedObject {
     //        otherwise prevent the next step (3.2) from working;
     //   3.2) finally attempt to schedule the concentric update -- now that we have a document to do so.
     parentLayer?.setHasPendingConcentricCornerUpdate?.(false)
-    parentLayer?.setNeedsUpdateConcentricCorners()
+    parentLayer?.setNeedsUpdateConcentricCorners?.()
   }
 }
 

@@ -1,5 +1,12 @@
 /* globals expect, test */
-import { Style, ShapePath, Group, Rectangle, FlexSizing } from '../..'
+import {
+  Style,
+  ShapePath,
+  Group,
+  Rectangle,
+  FlexSizing,
+  SharedStyle,
+} from '../..'
 
 test('should get and set corner style', () => {
   const style = new Style()
@@ -237,4 +244,15 @@ test('should get and set smoothing', () => {
 
   // has a default value
   expect(new Style().corners.smoothing).toBeDefined()
+})
+
+test('should set corner radii on a shared style', (_context, document) => {
+  const sharedStyle = SharedStyle.fromStyle({
+    name: 'Rounded',
+    style: {},
+    document,
+  })
+
+  sharedStyle.style.corners.radii = [12]
+  expect(sharedStyle.style.corners.radii).toEqual([12])
 })

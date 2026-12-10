@@ -37,6 +37,7 @@ const sketchGlobals = {
   MSStyleBlur: 'readonly',
   MSStyleFill: 'readonly',
   MSStyleBorder: 'readonly',
+  MSStyleBorderSides: 'readonly',
   MSColor: 'readonly',
   MSImmutableColor: 'readonly',
   MSDefaultStyle: 'readonly',

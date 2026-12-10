@@ -146,6 +146,8 @@ test('should access a shared layer style for immutable layers', () => {
   expect(immutableShape.sharedStyle.name).toBe(sharedStyle.name)
   // make sure it can be logged
   log(immutableShape.sharedStyle)
+
+  document.close()
 })
 
 test('should access a shared text style for immutable layers', () => {
@@ -179,6 +181,8 @@ test('should access a shared text style for immutable layers', () => {
   expect(immutableText.sharedStyle.name).toBe(sharedStyle.name)
   // make sure it can be logged
   log(immutableText.sharedStyle)
+
+  document.close()
 })
 
 test('should access source library for foreign layer styles referenced by immutable layers', () => {

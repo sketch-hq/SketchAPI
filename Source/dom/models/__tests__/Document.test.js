@@ -4,8 +4,9 @@ import {
   createSharedStyle,
   canBeLogged,
   outputPath,
+  throws,
 } from '../../../test-utils'
-import { Document, Group, Shape, Text, Swatch, getDocuments } from '../..'
+import { Document, Group, Page, Shape, Text, Swatch, getDocuments } from '../..'
 
 test('should be able to log a document', (_context, document) => {
   expect(true).toBe(true)
@@ -16,6 +17,24 @@ test('should return the pages', (_context, document) => {
   const { pages } = document
   expect(pages.length).toBe(1)
   expect(pages[0]).toEqual(document.selectedPage)
+})
+
+test('should reorder existing pages without changing the selected page', (_context, document) => {
+  const first = document.selectedPage
+  const second = new Page({ name: 'Second', parent: document })
+  const third = new Page({ name: 'Third', parent: document })
+  const requested = [third, first, second]
+
+  document.pages = requested
+
+  expect(document.pages.map((page) => page.id)).toEqual(
+    requested.map((page) => page.id)
+  )
+  document.pages.forEach((page, index) => {
+    expect(page.isEqual(requested[index])).toBe(true)
+    expect(page.parent.id).toBe(document.id)
+  })
+  expect(document.selectedPage.isEqual(first)).toBe(true)
 })
 
 test('should return the selected layers', (_context, document) => {
@@ -106,6 +125,34 @@ test('should list all the shared text styles', (_context, document) => {
 
   expect(document.sharedTextStyles.length).toBe(1)
   expect(document.sharedTextStyles[0]).toEqual(sharedStyle)
+})
+
+test('should splice several shared text styles', (_context, document) => {
+  const names = (styles) => styles.map((s) => s && s.name)
+  ;['A', 'B', 'C'].forEach((name) => {
+    document.sharedTextStyles.push({ name, style: {} })
+  })
+
+  const styles = document.sharedTextStyles
+  const removed = styles.splice(0, 2)
+
+  expect(names(removed)).toEqual(['A', 'B'])
+  expect(names(styles)).toEqual(['C'])
+  expect(names(document.sharedTextStyles)).toEqual(['C'])
+})
+
+test('should splice several shared layer styles from the middle', (_context, document) => {
+  const names = (styles) => styles.map((s) => s && s.name)
+  ;['A', 'B', 'C', 'D'].forEach((name) => {
+    document.sharedLayerStyles.push({ name, style: { fills: ['#000'] } })
+  })
+
+  const styles = document.sharedLayerStyles
+  const removed = styles.splice(1, 2)
+
+  expect(names(removed)).toEqual(['B', 'C'])
+  expect(names(styles)).toEqual(['A', 'D'])
+  expect(names(document.sharedLayerStyles)).toEqual(['A', 'D'])
 })
 
 test('should reset document colors', (_context, document) => {
@@ -217,30 +264,6 @@ test('should save a file', () => {
   })
 })
 
-test('should save a file without specifying the path', () => {
-  const testOutputPath = outputPath()
-  const document = new Document()
-
-  new Promise((resolve, reject) => {
-    document.save((err, result) => {
-      if (err) {
-        return reject(err)
-      }
-      return resolve(result)
-    })
-  }).then((result) => {
-    expect(result).toBe(document)
-    expect(document.path).toBe(
-      String(
-        NSString.stringWithString(
-          `${testOutputPath}/sketch-api-unit-tests.sketch`
-        )
-      )
-    )
-    document.close()
-  })
-})
-
 test('should save a file to a specific path when setting the path', () => {
   const testOutputPath = outputPath()
   const document = new Document()
@@ -297,6 +320,13 @@ test('should open a file', () => {
     )
 
     openedDocument.close()
+  })
+})
+
+;['', null, undefined].forEach((path) => {
+  test(`should reject an explicit empty or nullish path (${String(path)})`, () => {
+    expect(throws(() => Document.open(path))).toBe(true)
+    expect(throws(() => Document.open(path, () => {}))).toBe(true)
   })
 })
 

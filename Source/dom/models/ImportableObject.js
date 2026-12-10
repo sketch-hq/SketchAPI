@@ -102,6 +102,8 @@ export class ImportableObject extends WrappedObject {
           }
           return undefined
         }
+        case ImportableObjectType.VariantSet:
+          return wrapNativeObject(importedObject)
         default:
           throw new Error(
             'Cannot import an already imported object other than a Symbol or a Shared Style'
