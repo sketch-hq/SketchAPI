@@ -1,6 +1,6 @@
 /* globals expect, test */
 /* eslint-disable no-param-reassign */
-import { SymbolMaster, Text, Artboard, Image, ShapePath } from '../..'
+import { SymbolMaster, Text, Artboard, Image, ShapePath, Group } from '../..'
 
 // using a base64 image cause I'm not sure where and how to keep assets that would work with both local and jenkins tests
 const base64Image =
@@ -596,6 +596,22 @@ test('should provide the default value', (_context, document) => {
   expect(override.isDefault).toBe(false)
   expect(override.defaultValue).toBe('Test value')
   expect(override.value).toBe('overridden value')
+})
+
+test('should provide the default value of a Frame background override', (_context, document) => {
+  const frame = new Group.Frame({ parent: document.selectedPage })
+  frame.background.enabled = true
+  frame.background.color = '#ff0000'
+  const instance = SymbolMaster.fromFrame(frame).createNewInstance()
+  instance.parent = document.selectedPage
+
+  const defaults = instance.overrides.map((o) => [o.property, o.defaultValue])
+
+  expect(defaults).toEqual([
+    ['color:fill-0', '#ff0000ff'],
+    ['blendMode:fill-0', '0'],
+    ['opacity:fill-0', '1'],
+  ])
 })
 
 test('should provide the default swatch value', (_context, document) => {

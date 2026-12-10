@@ -70,6 +70,28 @@ test('should create a library from a document', () => {
   })
 })
 
+test('should return the existing library for the same file via a symlinked path', () => {
+  const testOutputPath = outputPath()
+
+  return createLibrary(testOutputPath).then((lib) => {
+    try {
+      const linkPath = `${outputPath()}/link`
+      NSFileManager.defaultManager().createSymbolicLinkAtPath_withDestinationPath_error(
+        linkPath,
+        testOutputPath,
+        null
+      )
+
+      const sameLib = Library.getLibraryForDocumentAtPath(
+        `${linkPath}/sketch-api-unit-tests-library.sketch`
+      )
+      expect(sameLib.id).toBe(lib.id)
+    } finally {
+      lib.remove()
+    }
+  })
+})
+
 test('should list the libraries', () => {
   return createLibrary().then((lib) => {
     try {
@@ -133,6 +155,7 @@ test('should be able to get the list of symbols to be imported', () => {
       expect(importableSymbols[0].objectType).toBe(
         Library.ImportableObjectType.Symbol
       )
+      document.close()
     } finally {
       lib.remove()
     }
@@ -154,6 +177,7 @@ test('should return references to already imported local copies of symbols if th
         document
       )[0]
       expect(refAfterImport.sketchObject.remoteReference()).not.toBeNull()
+      document.close()
     } finally {
       lib.remove()
     }

@@ -9,8 +9,10 @@ export class BorderSides extends WrappedObject {
         `new BorderSides() requires a border option, got (${border})`
       )
     }
+    // Reading sides must not change the border, so a border without individual sides
+    // gets a detached sides object that is only attached when a side is set
     super({
-      sketchObject: border._object.sketchapiSidesCreatingIfNeeded(),
+      sketchObject: border._object.sides() || MSStyleBorderSides.new(),
     })
     Object.defineProperty(this, '_border', {
       enumerable: false,
@@ -26,6 +28,12 @@ export class BorderSides extends WrappedObject {
 
   insetForThickness(targetThickness) {
     return this._border.thickness - Math.max(0, targetThickness)
+  }
+
+  attachIfNeeded() {
+    if (!this._border._object.sides()) {
+      this._border._object.setSides(this._object)
+    }
   }
 
   normalize() {
@@ -54,6 +62,7 @@ BorderSides.define('left', {
     return this.thicknessForInset(this._object.leftInset())
   },
   set(value) {
+    this.attachIfNeeded()
     this._object.setLeftInset(this.insetForThickness(value))
     this.normalize()
   },
@@ -64,6 +73,7 @@ BorderSides.define('top', {
     return this.thicknessForInset(this._object.topInset())
   },
   set(value) {
+    this.attachIfNeeded()
     this._object.setTopInset(this.insetForThickness(value))
     this.normalize()
   },
@@ -74,6 +84,7 @@ BorderSides.define('right', {
     return this.thicknessForInset(this._object.rightInset())
   },
   set(value) {
+    this.attachIfNeeded()
     this._object.setRightInset(this.insetForThickness(value))
     this.normalize()
   },
@@ -84,6 +95,7 @@ BorderSides.define('bottom', {
     return this.thicknessForInset(this._object.bottomInset())
   },
   set(value) {
+    this.attachIfNeeded()
     this._object.setBottomInset(this.insetForThickness(value))
     this.normalize()
   },

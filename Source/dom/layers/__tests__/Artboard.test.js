@@ -64,6 +64,8 @@ test('should set the background', () => {
     includedInExport: true,
     color: '#00000000',
   })
+
+  document.close()
 })
 
 test('should only return Artboards from Page.selectedLayers, Document.selectedLayers, Group.layers(), and find()', (_context, document) => {

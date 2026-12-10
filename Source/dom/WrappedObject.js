@@ -47,7 +47,7 @@ export class WrappedObject {
         }
         visiting.add(name)
         // If the item has a dependency, visit the dependency first, given it exists
-        if (propertyList[name].depends) {
+        if (propertyList[name] && propertyList[name].depends) {
           const dependency = propertyList[name].depends
           if (propertyList[dependency]) {
             visit(dependency)
@@ -64,6 +64,10 @@ export class WrappedObject {
       return result
     }
     sortPropertiesByDependencyOrder(Object.keys(options)).forEach((k) => {
+      // Dependencies only order the properties being set; absent ones are left untouched
+      if (!(k in options)) {
+        return
+      }
       if (!propertyList[k]) {
         // ignore the properties that starts with _, they are workarounds
         if (k && k[0] !== '_') {
@@ -160,7 +164,8 @@ export class WrappedObject {
    *  {
    *    array: true,
    *    insertItem: (item, index) => void,
-   *    removeItem: (index) => removedItem
+   *    removeItem: (index) => removedItem,
+   *    didRemoveItems: () => void // optional, called once after a splice that removed items
    *  }
    */
   static define(propertyName, descriptor) {

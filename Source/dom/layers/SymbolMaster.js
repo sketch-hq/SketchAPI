@@ -74,69 +74,65 @@ export class SymbolMaster extends Group {
     return toArray(this._object.allInstances()).map(wrapObject)
   }
 
-  getLibrary() {
-    const libraryController = AppController.sharedInstance().librariesController()
-    const doc = Document.getSelectedDocument()
-    const lib = libraryController.libraryForShareableObject_inDocumentWithIdentifier(
-      this._object,
-      doc.id
-    )
-    if (!lib) {
-      const foreignObject = this._object.foreignObject()
-      if (foreignObject) {
-        return {
-          type: Types.Library,
-          id: String(foreignObject.libraryID()),
-          name: String(foreignObject.sourceLibraryName()),
-          enabled: false,
-          valid: false,
-        }
-      }
-      return null
+  // A variant of a library set has no foreign object of its own: the set holds the library link,
+  // so syncing or unlinking through one variant applies to the whole set.
+  _libraryLink() {
+    const foreignObject = this._object.owningForeignObject()
+    if (!foreignObject) {
+      return {}
     }
-    return wrapObject(lib)
+    const library = AppController.sharedInstance()
+      .librariesController()
+      .libraryForShareableObject_inDocumentWithIdentifier(
+        foreignObject.localObject(),
+        Document.getSelectedDocument().id
+      )
+    return { foreignObject, library }
+  }
+
+  getLibrary() {
+    const { foreignObject, library } = this._libraryLink()
+    if (library) {
+      return wrapObject(library)
+    }
+    if (foreignObject) {
+      return {
+        type: Types.Library,
+        id: String(foreignObject.libraryID()),
+        name: String(foreignObject.sourceLibraryName()),
+        enabled: false,
+        valid: false,
+      }
+    }
+    return null
   }
 
   syncWithLibrary() {
     if (this.isImmutable()) {
       return false
     }
-    const libraryController = AppController.sharedInstance().librariesController()
-    const doc = Document.getSelectedDocument()
-    const lib = libraryController.libraryForShareableObject_inDocumentWithIdentifier(
-      this._object,
-      doc.id
-    )
-    if (!lib) {
+    const { foreignObject, library } = this._libraryLink()
+    if (!library) {
       return false
     }
-    const foreignObject = this._object.foreignObject()
-    if (!foreignObject) {
-      return false
-    }
-    libraryController.syncForeignObject_withMaster_fromLibrary(
-      foreignObject,
-      null,
-      lib
+    // The Library Update sheet's sync, which also handles variant sets and the symbols linked to
+    // them. It skips disabled libraries and those with a pending download.
+    return (
+      AppController.sharedInstance()
+        .librariesController()
+        .batchSyncForeignObjects_inDocument(
+          [foreignObject],
+          foreignObject.documentData()
+        ) > 0
     )
-    return true
   }
 
   unlinkFromLibrary() {
     if (this.isImmutable()) {
       return false
     }
-    const libraryController = AppController.sharedInstance().librariesController()
-    const doc = Document.getSelectedDocument()
-    const lib = libraryController.libraryForShareableObject_inDocumentWithIdentifier(
-      this._object,
-      doc.id
-    )
-    if (!lib) {
-      return false
-    }
-    const foreignObject = this._object.foreignObject()
-    if (!foreignObject) {
+    const { foreignObject, library } = this._libraryLink()
+    if (!library) {
       return false
     }
     foreignObject.unlinkFromRemote()

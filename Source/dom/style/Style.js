@@ -1,4 +1,4 @@
-import { toArray } from 'util'
+import { toArray, isNativeObject } from 'util'
 import { WrappedObject, DefinedPropertiesKey } from '../WrappedObject'
 import { Factory } from '../Factory'
 import { wrapObject } from '../wrapNativeObject'
@@ -14,7 +14,7 @@ import { defineTextStyleProperties } from './Text'
 import { BlendingMode, BlendingModeMap } from '../models/BlendingMode'
 import { Corners } from './Corners'
 import { StylePartType } from './StylePartType'
-import { parseEnumValue } from '../utils'
+import { parseEnumValue, isWrappedObject } from '../utils'
 
 const DEFAULT_STYLE = {
   fills: [],
@@ -184,7 +184,9 @@ Style.define('blurs', {
     return blurs.map(Blur.fromNative.bind(Blur))
   },
   set(values) {
-    const objects = values.map((item) => Blur.toNative(item, this))
+    const objects = uniqueStyleParts(
+      values.map((item) => Blur.toNative(item, this))
+    )
     this._object.setBlurs(objects)
   },
   insertItem(item, index) {
@@ -222,35 +224,79 @@ Style.define('tint', {
     if (this.isImmutable()) {
       return
     }
-    // See if we have a tint fill we can update or remove
-    const existingTint = this.tint
-    if (existingTint) {
-      if (newTint) {
-        existingTint.update(newTint)
-      } else {
-        const nativeFillsWithoutTint = toArray(
-          this._object.fills() ?? []
-        ).filter((nativeFill) => {
-          return nativeFill !== existingTint.sketchObject
-        })
-        this._object.setFills(nativeFillsWithoutTint)
-      }
-      return
-    }
-
-    const tint = Fill.fromNative(
-      Fill.toNative(
-        {
-          ...newTint,
-          fillType: FillType.Color,
-        },
-        this
-      )
-    )
-    tint.sketchObject.setLayeringType(FillLayeringType.Tint)
-    this.fills.push(tint)
+    setSingleStylePart(this, newTint, StylePartType.FillTint)
   },
 })
+
+// The style parts that a style has at most one of, and how each one is stored
+const SingleStyleParts = {
+  [StylePartType.FillTint]: {
+    WrappedClass: Fill,
+    layeringType: FillLayeringType.Tint,
+    properties: { fillType: FillType.Color },
+  },
+}
+
+// Sets a style part that a style has at most one of. A falsy value removes it, and a native or
+// wrapped part is stored as a copy. Other values update the existing part, or a new one with the
+// model's defaults that's only stored once it's complete. The model only stores parts that the
+// layer supports, like the app.
+function setSingleStylePart(style, value, type) {
+  const { WrappedClass, layeringType, properties } = SingleStyleParts[type]
+  const nativeStyle = style._object
+  let part
+  if (isNativeObject(value)) {
+    part = value.copy()
+  } else if (isWrappedObject(value)) {
+    part = value.sketchObject.copy()
+  } else if (value) {
+    const [existingPart] = toArray(nativeStyle.stylePartsOfType(type))
+    part = existingPart ?? nativeStyle.defaultStylePartOfType(type)
+    WrappedClass.fromNative(part).update(definedProperties(value))
+  }
+  if (part) {
+    part.setLayeringType(layeringType)
+    WrappedClass.fromNative(part).update(properties)
+  }
+  nativeStyle.setStyleParts_ofType(part ? [part] : [], type)
+}
+
+// Leaves out null and undefined properties, which `Fill.toNative` and `Blur.toNative` skip too, and
+// the color when there's a swatch, which takes precedence like in `Fill.toNative`.
+function definedProperties(value) {
+  const properties = Object.fromEntries(
+    Object.entries(value).filter(([, property]) => property != null)
+  )
+  if (properties.swatch) {
+    delete properties.color
+  }
+  return properties
+}
+
+// Each style part needs its own native object and ID for rendering, so a part that's repeated in
+// the list is stored as a copy.
+function uniqueStyleParts(parts) {
+  const seenIDs = new Set()
+  return parts.map((part) => {
+    const id = String(part.objectID())
+    if (seenIDs.has(id)) {
+      return part.copy()
+    }
+    seenIDs.add(id)
+    return part
+  })
+}
+
+// A part of another layering type, like a tint passed to `fills`, is stored as a copy with the given
+// layering type, which leaves the original part where it is.
+function withLayeringType(part, layeringType) {
+  if (Number(part.layeringType()) === layeringType) {
+    return part
+  }
+  const copy = part.copy()
+  copy.setLayeringType(layeringType)
+  return copy
+}
 
 Style.FillType = FillType
 Style.PatternFillType = PatternFillType
@@ -264,17 +310,22 @@ Style.define('fills', {
     })
   },
   set(values) {
-    const objects = values.map((item) => Fill.toNative(item, this))
-    this._object.setFills(objects)
+    const objects = uniqueStyleParts(
+      values.map((item) =>
+        withLayeringType(Fill.toNative(item, this), FillLayeringType.Regular)
+      )
+    )
+    // Keeps the tint and backdrop fill, which share the native fills
+    this._object.setStyleParts_ofType(objects, StylePartType.Fill)
   },
   insertItem(item, index) {
-    const arr = toArray(this._object.fills())
+    const arr = toArray(this._object.stylePartsOfType(StylePartType.Fill))
     arr.splice(index, 0, item)
     this.fills = arr
     return Fill.fromNative(Fill.toNative(item, this))
   },
   removeItem(index) {
-    const arr = toArray(this._object.fills())
+    const arr = toArray(this._object.stylePartsOfType(StylePartType.Fill))
     const removed = arr.splice(index, 1)
     this.fills = arr
     return Fill.fromNative(removed[0])
@@ -289,7 +340,9 @@ Style.define('borders', {
     return borders.map(Border.fromNative.bind(Border))
   },
   set(values) {
-    const objects = values.map((item) => Border.toNative(item, this))
+    const objects = uniqueStyleParts(
+      values.map((item) => Border.toNative(item, this))
+    )
     this._object.setBorders(objects)
   },
   insertItem(item, index) {
@@ -319,7 +372,9 @@ Style.define('shadows', {
       this._object.removeStyleShadow(shadow)
     )
     // create native counterparts and add each as a new shadow style part
-    const objects = values.map((item) => Shadow.toNativeDropShadow(item, this))
+    const objects = uniqueStyleParts(
+      values.map((item) => Shadow.toNativeDropShadow(item, this))
+    )
     objects.forEach((shadow) => this._object.addStylePart(shadow))
   },
   insertItem(item, index) {
@@ -349,7 +404,9 @@ Style.define('innerShadows', {
       this._object.removeStyleShadow(shadow)
     )
     // create native counterparts and add each as a new shadow style part
-    const objects = values.map((item) => Shadow.toNativeInnerShadow(item, this))
+    const objects = uniqueStyleParts(
+      values.map((item) => Shadow.toNativeInnerShadow(item, this))
+    )
     objects.forEach((shadow) => this._object.addStylePart(shadow))
   },
   insertItem(item, index) {

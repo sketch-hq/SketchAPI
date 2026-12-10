@@ -89,11 +89,13 @@ export class Library extends WrappedObject {
     const libraryController = AppController.sharedInstance().librariesController()
 
     // check if we already imported the library
+    // Resolve symlinks like the native controller, so /tmp/… matches /private/tmp/…
+    const resolvedLibUrl = libUrl.URLByResolvingSymlinksAndAliases()
     const existingLibraries = libraryController.appLibraries()
     for (let i = 0; i < existingLibraries.count(); i += 1) {
       const existingLibrary = existingLibraries.objectAtIndex(i)
       const location = existingLibrary.locationOnDisk()
-      if (location && location.isEqual(libUrl)) {
+      if (location && location.isEqual(resolvedLibUrl)) {
         return Library.fromNative(existingLibrary)
       }
     }

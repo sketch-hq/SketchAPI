@@ -241,6 +241,7 @@ test('should import a variant set from a Library', () => {
   large.variantConfiguration = {
     Size: 'Large',
   }
+  const variantIDs = [small.id, large.id]
 
   // A standalone symbol that must NOT appear in the variant-set listing.
   const iconFrame = new Group.Frame({ name: 'Icon', parent: page })
@@ -264,12 +265,22 @@ test('should import a variant set from a Library', () => {
     )
 
     const document2 = new Document()
+    const localVariants = variantIDs.map((id) => {
+      const variant = new SymbolMaster({ name: 'Local variant' })
+      variant.sketchObject.setObjectID(id)
+      return variant
+    })
+    const localSet = new Group.VariantSet({
+      name: 'Local Button',
+      parent: document2.selectedPage,
+      layers: localVariants,
+    })
 
     const variantSetRefs = lib.getImportableVariantSetReferencesForDocument(
       document2
     )
 
-    // The three variants collapse to a single importable reference, and the
+    // The two variants collapse to a single importable reference, and the
     // standalone symbol is excluded from the variant-set listing.
     expect(variantSetRefs.length).toBe(1)
     expect(variantSetRefs[0].type).toBe('ImportableObject')
@@ -282,6 +293,38 @@ test('should import a variant set from a Library', () => {
     expect(imported).toBeDefined()
     expect(imported.isVariantSet).toBe(true)
     expect(imported.layers.length).toBe(2)
+    expect(imported.name).toBe('Button')
+    expect(imported.id).not.toBe(localSet.id)
+    expect(localSet.layers.map((variant) => variant.id)).toEqual(variantIDs)
+    expect(
+      imported.layers.some((variant) =>
+        localVariants.some((local) => local.symbolId === variant.symbolId)
+      )
+    ).toBe(false)
+
+    const [existingRef] = lib.getImportableVariantSetReferencesForDocument(
+      document2
+    )
+    expect(existingRef.import().id).toBe(imported.id)
+
+    // The set holds the library link for all its variants.
+    expect(imported.getLibrary().id).toBe(lib.id)
+    expect(imported.layers[0].getLibrary().id).toBe(lib.id)
+    expect(localSet.getLibrary()).toBe(null)
+
+    // Syncing rebuilds the set's local copy, so look it up again afterwards.
+    expect(imported.layers[0].syncWithLibrary()).toBe(true)
+    const [variant] = lib
+      .getImportableVariantSetReferencesForDocument(document2)[0]
+      .import().layers
+
+    // Unlinking through one variant places the whole set as local content.
+    expect(variant.unlinkFromLibrary()).toBe(true)
+    const unlinkedSet = document2
+      .getVariantSets()
+      .find((set) => set.name === 'Button')
+    expect(unlinkedSet.layers.length).toBe(2)
+    expect(unlinkedSet.getLibrary()).toBe(null)
 
     document2.close()
     lib.remove()

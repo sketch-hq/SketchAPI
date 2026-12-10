@@ -267,6 +267,8 @@ test('should instantiate swatches referenced by immutable layer', () => {
   expect(immutableText.style.textSwatch.id).toBe(swatch3.id)
   expect(immutableText.style.textSwatch.name).toBe(swatch3.name)
   expect(immutableText.style.textSwatch.color).toBe(swatch3.color)
+
+  document.close()
 })
 
 test('should access source library for foreign swatches referenced by immutable layers', () => {

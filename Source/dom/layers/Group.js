@@ -299,6 +299,11 @@ Group.VariantSet = class VariantSet extends Group {
     )
     return wrapObject(nativeVariantMaster, Types.SymbolMaster)
   }
+
+  // The set and its variants share one library link, so any variant reports it.
+  getLibrary() {
+    return this.defaultVariantMaster?.getLibrary() ?? null
+  }
 }
 
 Group.VariantSet[DefinedPropertiesKey] = { ...Group[DefinedPropertiesKey] }
@@ -411,6 +416,16 @@ Group.define('groupBehavior', {
   },
 })
 
+// Remove a group left empty once a change is complete, as the app does
+function removeIfEmpty(group) {
+  if (
+    group._object.layers().count() === 0 &&
+    group._object.isDeletableWhenEmpty()
+  ) {
+    group.remove()
+  }
+}
+
 Group.define('layers', {
   array: true,
   get() {
@@ -431,12 +446,18 @@ Group.define('layers', {
     if (this.isImmutable()) {
       return
     }
-    // remove the existing layers
-    this._object.removeAllLayers()
-
     const layers = toArray(_layers)
       .map(wrapObject)
       .map((l) => l._object)
+
+    // A layer can only be in one place, so reject a repeated one before changing anything
+    const layerIDs = new Set(layers.map((l) => String(l.objectID())))
+    if (layerIDs.size !== layers.length) {
+      throw new Error("Can't add the same layer to a group more than once")
+    }
+
+    // remove the existing layers
+    this._object.removeAllLayers()
 
     // remove the layers from their parent
     layers.forEach((l) => {
@@ -478,10 +499,18 @@ Group.define('layers', {
       this._object.moveLayerFromIndex_toIndex(oldIndex, safeNewIndex)
       return layer
     } else if (currentParent) {
-      // This layer belongs to another group, we need to remove it from there first
-      layer.remove()
+      // Detach only the layer; `layer.remove()` also removes an emptied parent
+      layer._object.removeFromParent()
     }
-    this._object.insertLayer_atIndex(layer._object, index)
+    // Moving an existing child doesn't grow the group, so the index can overshoot
+    const safeIndex = Math.max(
+      Math.min(this._object.layers().count(), index),
+      0
+    )
+    this._object.insertLayer_atIndex(layer._object, safeIndex)
+    if (currentParent) {
+      removeIfEmpty(currentParent)
+    }
     this.style.corners.setNeedsUpdateConcentricCorners()
 
     layer.adjustAfterInsert?.()
@@ -491,9 +520,13 @@ Group.define('layers', {
     if (this.isImmutable()) {
       return undefined
     }
+    // Detach only; `didRemoveItems` removes the group if the whole splice left it empty
     const item = wrapNativeObject(this._object.layers()[index])
-    item.remove()
+    this._object.removeLayerAtIndex(index)
     return item
+  },
+  didRemoveItems() {
+    removeIfEmpty(this)
   },
 })
 

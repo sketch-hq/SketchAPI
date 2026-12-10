@@ -11,7 +11,7 @@ import {
   ScaleOrigin,
   Style,
 } from '../..'
-import { throws } from '../../../test-utils'
+import { createSymbolMaster, throws } from '../../../test-utils'
 
 test('should set the name of the layer', (_context, document) => {
   // setting an existing name
@@ -141,6 +141,109 @@ test('should remove the parent group when removing its only child layer item', (
   expect(removed).toEqual([child])
 })
 
+test('should replace the only layer in a group without removing it', (_context, document) => {
+  const page = document.selectedPage
+  const old = new ShapePath({ name: 'old' })
+  const group = new Group({
+    parent: page,
+    layers: [old],
+  })
+  const replacement = new ShapePath({ name: 'new' })
+
+  group.layers.splice(0, 1, replacement)
+
+  expect(page.layers.map((layer) => layer.id)).toEqual([group.id])
+  expect(group.layers.map((layer) => layer.name)).toEqual(['new'])
+})
+
+test('should replace every layer in a group without removing it', (_context, document) => {
+  const page = document.selectedPage
+  const group = new Group({
+    parent: page,
+    layers: [new ShapePath({ name: 'A' }), new ShapePath({ name: 'B' })],
+  })
+
+  const [first, second] = group.layers
+  group.layers.splice(0, 2, second, first)
+
+  expect(page.layers.map((layer) => layer.id)).toEqual([group.id])
+  expect(group.layers.map((layer) => layer.name)).toEqual(['B', 'A'])
+})
+
+test('should replace the paths of a shape without removing it', (_context, document) => {
+  const page = document.selectedPage
+  const shape = new Shape({
+    parent: page,
+    layers: [new ShapePath(), new ShapePath()],
+  })
+  const replacement = new ShapePath()
+
+  shape.layers.splice(0, 2, replacement)
+
+  expect(page.layers.map((layer) => layer.id)).toEqual([shape.id])
+  expect(shape.layers.map((layer) => layer.id)).toEqual([replacement.id])
+})
+
+test('should remove a group when splicing away all of its layers', (_context, document) => {
+  const page = document.selectedPage
+  const group = new Group({
+    parent: page,
+    layers: [new ShapePath(), new ShapePath(), new ShapePath()],
+  })
+  const childIds = group.layers.map((layer) => layer.id)
+
+  const removed = group.layers.splice(0, 3)
+
+  expect(page.layers.length).toBe(0)
+  expect(group.parent).toBeUndefined()
+  expect(removed.map((layer) => layer.id)).toEqual(childIds)
+  removed.forEach((layer) => {
+    expect(layer.parent).toBeUndefined()
+  })
+})
+
+test('should remove the groups left empty when splicing away nested layers', (
+  _context,
+  document
+) => {
+  const page = document.selectedPage
+  const inner = new Group({ layers: [new ShapePath(), new ShapePath()] })
+  const outer = new Group({ parent: page, layers: [inner] })
+
+  inner.layers.splice(0)
+
+  expect(page.layers.length).toBe(0)
+  expect(outer.parent).toBeUndefined()
+})
+
+test('should keep an empty group when a splice removes nothing', (_context, document) => {
+  const page = document.selectedPage
+  const group = new Group({ parent: page })
+
+  group.layers.splice(0, 0)
+  group.layers.push()
+
+  expect(page.layers.map((layer) => layer.id)).toEqual([group.id])
+})
+
+test('should keep a frame and page when splicing away all of their layers', (
+  _context,
+  document
+) => {
+  const page = document.selectedPage
+  const frame = new Group.Frame({
+    parent: page,
+    layers: [new ShapePath(), new ShapePath()],
+  })
+
+  frame.layers.splice(0)
+  expect(page.layers.map((layer) => layer.id)).toEqual([frame.id])
+
+  page.layers.splice(0)
+  expect(page.layers.length).toBe(0)
+  expect(document.pages.map((p) => p.id)).toEqual([page.id])
+})
+
 test('should remove the shape group when removing its only shape path', (_context, document) => {
   const page = document.selectedPage
   const shapePath = new ShapePath()
@@ -217,6 +320,57 @@ test('should be able to add the layer to a group', (_context, document) => {
   const group2 = new Group()
   group2.parent = page
   expect(group2.parent).toEqual(page)
+})
+
+;['Text', 'SymbolInstance', 'ID string'].forEach((kind) => {
+  test(`should preserve a layer when its new parent is a ${kind}`, (_context, document) => {
+    const { master, text } = createSymbolMaster(document)
+    const parents = {
+      Text: text,
+      SymbolInstance: master.createNewInstance(),
+      'ID string': master.id,
+    }
+    const group = new Group({
+      parent: document.selectedPage,
+      layers: ['Before', 'Target', 'After'].map((name) => new ShapePath({ name })),
+    })
+    const layer = group.layers[1]
+    const order = group.layers.map((child) => child.id)
+
+    expect(throws(() => {
+      layer.parent = parents[kind]
+    })).toBe(true)
+    expect(layer.parent).toEqual(group)
+    expect(layer.index).toBe(1)
+    expect(group.layers.map((child) => child.id)).toEqual(order)
+    expect(document.getLayerWithID(layer.id)).toEqual(layer)
+  })
+})
+
+test('should preserve an only child and its group when its new parent is invalid', (
+  _context,
+  document
+) => {
+  const layer = new ShapePath()
+  const group = new Group({ parent: document.selectedPage, layers: [layer] })
+
+  expect(throws(() => {
+    layer.parent = new Text()
+  })).toBe(true)
+  expect(layer.parent).toEqual(group)
+  expect(document.getLayerWithID(layer.id)).toEqual(layer)
+  expect(document.getLayerWithID(group.id)).toEqual(group)
+})
+
+;[null, undefined].forEach((parent) => {
+  test(`should detach a layer with parent ${String(parent)}`, (_context, document) => {
+    const layer = new ShapePath({ parent: document.selectedPage })
+
+    layer.parent = parent
+
+    expect(layer.parent).toBeUndefined()
+    expect(document.getLayerWithID(layer.id)).toBeUndefined()
+  })
 })
 
 test('should reorder the layers', (_context, document) => {

@@ -178,6 +178,57 @@ test('Should export a shape to json file', (_context, document) => {
   expect(fs.existsSync(filePath)).toBe(true)
 })
 
+test('Should export a json file into a subfolder for a / in the name', (_context, document) => {
+  const testOutputPath = outputPath()
+  const filePath = `${testOutputPath}/A/B.json`
+  const object = new Shape({
+    name: 'A/B',
+    parent: document.selectedPage,
+  })
+  sketch.export(object, {
+    formats: 'json',
+    output: testOutputPath,
+  })
+  expect(fs.existsSync(filePath)).toBe(true)
+})
+
+test('should keep .. in a layer name inside the JSON export folder', (_context, document) => {
+  const testOutputPath = outputPath()
+  const marker = String(NSUUID.UUID().UUIDString())
+  const object = new Shape({
+    name: `A/../../${marker}`,
+    parent: document.selectedPage,
+  })
+  sketch.export(object, {
+    formats: 'json',
+    output: testOutputPath,
+  })
+
+  const inside = `${testOutputPath}/A/__/__/${marker}.json`
+  const parent = testOutputPath
+    .replace(/\/+$/, '')
+    .split('/')
+    .slice(0, -1)
+    .join('/')
+  const outside = `${parent}/${marker}.json`
+  expect(fs.existsSync(inside)).toBe(true)
+  expect(fs.existsSync(outside)).toBe(false)
+})
+
+test('should replace invalid path characters in a JSON export name', (_context, document) => {
+  const testOutputPath = outputPath()
+  const marker = String(NSUUID.UUID().UUIDString())
+  const object = new Shape({
+    name: `bad:name\\${marker}`,
+    parent: document.selectedPage,
+  })
+  sketch.export(object, {
+    formats: 'json',
+    output: testOutputPath,
+  })
+  expect(fs.existsSync(`${testOutputPath}/bad_name_${marker}.json`)).toBe(true)
+})
+
 test('should export to file according to existing exportFormats', (_context, document) => {
   const testOutputPath = outputPath()
   const filePath = `${testOutputPath}/prefix-Shape.jpg`

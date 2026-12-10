@@ -305,6 +305,28 @@ test('should assign swatch directly', (_context, document) => {
   expect(layer.style.borders[0].color).toBe(swatch.color)
 })
 
+test('should not turn on individual sides when reading them', () => {
+  const style = new Style({
+    borders: [
+      {
+        color: '#000000ff',
+        thickness: 1,
+      },
+    ],
+  })
+  const border = style.borders[0]
+
+  expect(border.sides.toJSON()).toEqual({
+    left: 1,
+    top: 1,
+    right: 1,
+    bottom: 1,
+  })
+  expect(border.hasIndividualSides).toBe(false)
+  expect(border.toJSON().hasIndividualSides).toBe(false)
+  expect(border.toJSON().hasIndividualSides).toBe(false)
+})
+
 test('should support individual sides', () => {
   const style = new Style({
     borders: [
@@ -429,4 +451,41 @@ test('should support individual sides', () => {
   style4.borders[0].sides = null
   style4.borders[0].sides.top = -5
   expect(style4.borders[0].sides.top).toBe(0)
+})
+
+test('should copy repeated borders', () => {
+  const style = new Style({ borders: ['#11223344', '#55667788'] })
+  const [border, other] = style.borders
+  const id = (item) => String(item.sketchObject.objectID())
+
+  style.borders = [border, border, other]
+  style.borders.push(style.borders[0])
+
+  const ids = style.borders.map(id)
+  expect(new Set(ids).size).toBe(4)
+  expect(ids[0]).toBe(id(border))
+  expect(ids[2]).toBe(id(other))
+  expect(style.borders.map((item) => item.color)).toEqual([
+    '#11223344',
+    '#11223344',
+    '#55667788',
+    '#11223344',
+  ])
+})
+
+test('should fill borders with copies and return them', () => {
+  const style = new Style({
+    borders: ['#11223344', '#55667788', '#99aabbcc'],
+  })
+  const borders = style.borders
+  const id = (item) => String(item.sketchObject.objectID())
+
+  expect(borders.fill(borders[0], 1)).toBe(borders)
+
+  const ids = style.borders.map(id)
+  expect(new Set(ids).size).toBe(3)
+  expect(borders.map(id)).toEqual(ids)
+  expect(style.borders.map((item) => item.color)).toEqual(
+    Array(3).fill('#11223344')
+  )
 })

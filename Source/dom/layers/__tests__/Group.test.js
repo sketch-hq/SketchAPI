@@ -1,11 +1,12 @@
 /* globals expect, test */
-import { canBeLogged } from '../../../test-utils'
+import { canBeLogged, throws } from '../../../test-utils'
 import {
   Artboard,
   SymbolMaster,
   Group,
   Text,
   Rectangle,
+  ShapePath,
   SmartLayout,
 } from '../..'
 
@@ -531,6 +532,89 @@ test('should move layers when they are re-inserted into the same group', (_conte
   expect(group.layers[3].id).toBe(layer4.id)
 })
 
+test('should move a group’s only layer out and remove the empty group', (_context, document) => {
+  const page = document.selectedPage
+  const other = new ShapePath({ parent: page })
+  const child = new ShapePath()
+  const group = new Group({
+    parent: page,
+    layers: [child],
+  })
+  const layer = group.layers[0]
+
+  page.layers.push(layer)
+
+  expect(page.layers.map((l) => l.id)).toEqual([other.id, layer.id])
+  expect(group.parent).toBeUndefined()
+})
+
+test('should keep a Frame when moving its only layer out', (_context, document) => {
+  const page = document.selectedPage
+  const child = new ShapePath()
+  const frame = new Group.Frame({
+    parent: page,
+    layers: [child],
+  })
+  const layer = frame.layers[0]
+
+  page.layers.push(layer)
+
+  expect(page.layers.map((l) => l.id)).toEqual([frame.id, layer.id])
+  expect(frame.layers.length).toBe(0)
+})
+
+test('should push an existing child and a new layer together', (_context, document) => {
+  const group = new Group({
+    parent: document.selectedPage,
+    layers: [new ShapePath(), new ShapePath()],
+  })
+  const [layer1, layer2] = group.layers
+  const layer3 = new ShapePath()
+
+  group.layers.push(layer1, layer3)
+
+  expect(group.layers.map((l) => l.id)).toEqual([
+    layer2.id,
+    layer1.id,
+    layer3.id,
+  ])
+})
+
+test('should move a layer out of a child group into its grandparent', (_context, document) => {
+  const page = document.selectedPage
+  const sibling = new ShapePath()
+  const child = new ShapePath()
+  const outer = new Group({
+    parent: page,
+    layers: [new Group({ layers: [child] }), sibling],
+  })
+  const inner = outer.layers[0]
+  const layer = inner.layers[0]
+
+  outer.layers.push(layer)
+
+  expect(outer.layers.map((l) => l.id)).toEqual([sibling.id, layer.id])
+  expect(inner.parent).toBeUndefined()
+})
+
+test('should move a layer into its grandparent when the parent is the only child', (_context, document) => {
+  const page = document.selectedPage
+  const child = new ShapePath()
+  const innerGroup = new Group({ layers: [child] })
+  const outer = new Group({
+    parent: page,
+    layers: [innerGroup],
+  })
+  const inner = outer.layers[0]
+  const layer = inner.layers[0]
+
+  outer.layers.push(layer)
+
+  expect(page.layers.map((l) => l.id)).toEqual([outer.id])
+  expect(outer.layers.map((l) => l.id)).toEqual([layer.id])
+  expect(inner.parent).toBeUndefined()
+})
+
 test('should ungroup() by moving children into the parent and removing the group itself', (_context, document) => {
   const page = document.selectedPage
   const group = new Group({
@@ -579,4 +663,20 @@ test('should return [self] when trying to ungroup() an immutable', (_context, do
   const ungrouped = immutableGroup.ungroup()
   expect(ungrouped.map((l) => l.id)).toEqual([immutableGroup.id])
   expect(immutableGroup.layers.length).toBe(3)
+})
+
+test('should reject the same layer twice and leave the layers unchanged', (_context, document) => {
+  const group = new Group({
+    parent: document.selectedPage,
+    layers: [new Text({ text: 'A' }), new Text({ text: 'B' })],
+  })
+  const [layer] = group.layers
+  const ids = group.layers.map((l) => l.id)
+
+  expect(
+    throws(() => {
+      group.layers = [layer, layer]
+    })
+  ).toBe(true)
+  expect(group.layers.map((l) => l.id)).toEqual(ids)
 })

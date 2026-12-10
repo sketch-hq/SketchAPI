@@ -91,6 +91,7 @@ export function FloatingPointNumber(x) {
   have been hooked so that they can trigger a mutation in the Sketch model
 
   * descriptor needs `set`, `removeItem` and `insertItem`
+  * descriptor can have `didRemoveItems`, called once after a splice that removed items
 */
 export function hookedArray(arr, binding, descriptor) {
   if (!Array.isArray(arr)) {
@@ -100,14 +101,20 @@ export function hookedArray(arr, binding, descriptor) {
   arr.reverse = () => {
     Array.prototype.reverse.apply(arr)
     descriptor.set.bind(binding)(arr)
+    return arr
   }
   arr.sort = (compareFunction) => {
-    Array.prototype.reverse.apply(arr, [compareFunction])
+    Array.prototype.sort.apply(arr, [compareFunction])
     descriptor.set.bind(binding)(arr)
+    return arr
   }
   arr.fill = (value, start, end) => {
-    Array.prototype.reverse.apply(arr, [value, start, end])
-    descriptor.set.bind(binding)(arr)
+    const filled = Array.prototype.fill.apply(arr.slice(), [value, start, end])
+    descriptor.set.bind(binding)(filled)
+    // The setter can store copies of a repeated value, so read back what it stored
+    const stored = descriptor.get.bind(binding)()
+    Array.prototype.splice.apply(arr, [0, arr.length, ...stored])
+    return arr
   }
 
   arr.splice = (start, count, ...items) => {
@@ -127,8 +134,9 @@ export function hookedArray(arr, binding, descriptor) {
 
     const removedItems = []
 
-    for (let i = start; i < count + start; i += 1) {
-      removedItems.push(descriptor.removeItem.bind(binding)(i))
+    // remove from the end so earlier indices don't shift between removals
+    for (let i = start + count - 1; i >= start; i -= 1) {
+      removedItems.unshift(descriptor.removeItem.bind(binding)(i))
     }
 
     const addedItems = []
@@ -139,6 +147,10 @@ export function hookedArray(arr, binding, descriptor) {
 
     // call the native function
     Array.prototype.splice.apply(arr, [start, count, ...addedItems])
+
+    if (count > 0 && descriptor.didRemoveItems) {
+      descriptor.didRemoveItems.bind(binding)()
+    }
     return removedItems
   }
 

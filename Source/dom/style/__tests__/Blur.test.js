@@ -385,3 +385,23 @@ test('should set and get custom glass specular highlights', () => {
 
   expect(style.blurs[0].hasSpecularHighlights).toBe(true)
 })
+
+test('should copy repeated blurs', () => {
+  const style = new Style({ blurs: [{ radius: 5 }, { radius: 15 }] })
+  const [blur, other] = style.blurs
+  const id = (item) => String(item.sketchObject.objectID())
+
+  style.blurs = [blur, blur, other]
+
+  const ids = style.blurs.map(id)
+  expect(new Set(ids).size).toBe(3)
+  expect(ids[0]).toBe(id(blur))
+  expect(ids[2]).toBe(id(other))
+  expect(style.blurs.map((item) => item.radius)).toEqual([5, 5, 15])
+
+  const blurs = style.blurs
+  expect(blurs.fill(blurs[0])).toBe(blurs)
+  const filledIDs = style.blurs.map(id)
+  expect(new Set(filledIDs).size).toBe(3)
+  expect(blurs.map(id)).toEqual(filledIDs)
+})
